@@ -1,0 +1,35 @@
+# Binarni fajlovi za programe i pakete
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binarni fajl, kreira se sa `go test -c`
+*.test
+
+# Izlaz iz alata za pokrivenost koda (go coverage)
+*.out
+
+# Go workspace fajlovi (opciono - ukloni komentar ako ih ne želiš u repozitorijumu)
+# go.work
+# go.work.sum
+
+# Direktorijum za zavisnosti (ako ne koristiš vendoring)
+/vendor/
+
+# IDE i editori (opciono, ali preporučljivo)
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS fajlovi
+.DS_Store
+Thumbs.db
+
+# Fajlovi sa osetljivim podacima / konfiguracijom
+.env
+.env.*
+!.env.example

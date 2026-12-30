@@ -60,7 +60,7 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("greska pri otvaranju: %w", err)
 	}
-	defer f.Close()
+	defer func() { err = errors.Join(err, f.Close()) }()
 
 	cfg := Default()
 	decoder := json.NewDecoder(f)

@@ -1,6 +1,17 @@
-package main
+package memtable
 
-import "slices"
+import (
+	"bytes"
+	"slices"
+
+	"github.com/8ok1/nasp-projekat/internal/wal"
+)
+
+type BNode struct {
+	nodes    []*wal.Record // Node za btree je sam Record
+	pointers []*BNode
+	parent   *BNode
+}
 
 type BTree struct {
 	m    int
@@ -14,43 +25,29 @@ func newBTree(m int) *BTree {
 	}
 }
 
-func (bt *BTree) Add(key string, value []byte) {
-	//uspesan search elementa
-	res := bt.Search(key)
-	if foundedNode, ok := res.(*Node); ok {
-		foundedNode.value = value
-		return
-	}
-
-	//ako stablo nema elemenata
-	newNode := &Node{
-		key:   key,
-		value: value,
-	}
-
+func (bt *BTree) Put(entry wal.Record) {
 	if bt.head == nil {
 		bt.head = &BNode{
-			nodes:    make([]*Node, 0),
+			nodes:    make([]*wal.Record, 0),
 			pointers: []*BNode{nil, nil},
 			parent:   nil,
 		}
-		bt.head.nodes = append(bt.head.nodes, newNode)
+		bt.head.nodes = append(bt.head.nodes, &entry)
 		return
 	}
 
-	//trazeni element ne postoji u stablu
-	currBNode := res.(*BNode)
+	currBNode := bt.head // uvek pocinjemo od korena
 
 	position := len(currBNode.nodes)
 	for i, node := range currBNode.nodes {
-		if newNode.key > node.key {
+		if bytes.Compare(entry.Key, node.Key) == 1 {
 			continue
-		} else if newNode.key < node.key {
+		} else if bytes.Compare(entry.Key, node.Key) == -1 {
 			position = i
 			break
 		}
 	}
-	currBNode.nodes = slices.Insert(currBNode.nodes, position, newNode)
+	currBNode.nodes = slices.Insert(currBNode.nodes, position, &entry)
 	currBNode.pointers = append(currBNode.pointers, nil)
 
 	if len(currBNode.nodes) >= bt.m {
@@ -85,7 +82,7 @@ func (bt *BTree) Balance(bNode *BNode) {
 	}
 
 	if bNode.parent == nil {
-		var nodes []*Node
+		var nodes []*wal.Record
 		nodes = append(nodes, bNode.nodes[middlePosition])
 		var pointers []*BNode
 		pointers = append(pointers, leftBNode)
@@ -103,9 +100,9 @@ func (bt *BTree) Balance(bNode *BNode) {
 	} else {
 		position := len(bNode.parent.nodes)
 		for i, node := range bNode.parent.nodes {
-			if bNode.nodes[middlePosition].key > node.key {
+			if bytes.Compare(bNode.nodes[middlePosition].Key, node.Key) == 1 {
 				continue
-			} else if bNode.nodes[middlePosition].key < node.key {
+			} else if bytes.Compare(bNode.nodes[middlePosition].Key, node.Key) == -1 {
 				position = i
 				break
 			}
@@ -124,25 +121,52 @@ func (bt *BTree) Balance(bNode *BNode) {
 
 }
 
-func (bt *BTree) Search(key string) any {
+func (bt *BTree) Get(key []byte, maxSeqNum uint64) wal.Record {
+	var records []wal.Record
+
 	currBNode := bt.head
-	prevBNode := currBNode
+
 	for currBNode != nil {
-		prevBNode = currBNode
 		for i, node := range currBNode.nodes {
-			if key == node.key {
-				return node
-			} else if key > node.key && i == len(currBNode.nodes)-1 {
+			if bytes.Compare(key, node.Key) == 0 && node.SeqNum <= maxSeqNum {
+				records = append(records, *node)
+			} else if bytes.Compare(key, node.Key) == 1 && i == len(currBNode.nodes)-1 {
 				currBNode = currBNode.pointers[i+1]
 				break
-			} else if key > node.key {
+			} else if bytes.Compare(key, node.Key) == 1 {
 				continue
-			} else if key < node.key {
+			} else if bytes.Compare(key, node.Key) == -1 {
 				currBNode = currBNode.pointers[i]
 				break
 			}
 		}
 	}
 
-	return prevBNode
+	founded := len(records)
+	if founded > 0 {
+		maxSeq := records[0].SeqNum
+		latestRec := records[0]
+		for i := 1; i < founded; i++ {
+			if records[i].SeqNum > maxSeq {
+				maxSeq = records[i].SeqNum
+				latestRec = records[i]
+			}
+		}
+		return latestRec
+	}
+
+	return wal.Record{}
+}
+
+func (bt *BTree) Delete(key []byte, seqNum uint64, timestamp int64) bool {
+	latestRec := bt.Get(key, seqNum-1)
+	if latestRec.IsEmpty() {
+		return false
+	}
+
+	deletedRec := wal.Record{SeqNum: seqNum, Timestamp: timestamp, TTL: latestRec.TTL,
+		BitFlags: wal.FlagTombstone, Key: latestRec.Key, Value: latestRec.Value}
+
+	bt.Put(deletedRec)
+	return true
 }

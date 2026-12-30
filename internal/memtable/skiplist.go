@@ -1,4 +1,4 @@
-package main
+package memtable
 
 import (
 	"bytes"
@@ -6,6 +6,11 @@ import (
 
 	"github.com/8ok1/nasp-projekat/internal/wal"
 )
+
+type Node struct {
+	entry wal.Record
+	next  []*Node
+}
 
 type SkipList struct {
 	maxHeight int

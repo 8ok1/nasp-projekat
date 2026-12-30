@@ -2,9 +2,7 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"math/rand"
-	"os"
 
 	"github.com/8ok1/nasp-projekat/internal/wal"
 )
@@ -116,59 +114,4 @@ func (s *SkipList) Delete(key []byte, seqNum uint64, timestamp int64) bool {
 
 	s.Put(deletedRec)
 	return true
-}
-
-// -------------------------------------------------------------
-
-func (s *SkipList) Serialize() []byte {
-	b := make([]byte, 0)
-	head := s.head
-
-	//max height
-	maxBytes := make([]byte, 8)
-	binary.BigEndian.PutUint64(maxBytes, uint64(s.maxHeight))
-	b = append(b, maxBytes...)
-	//nodes
-	for i := 0; i < s.maxHeight; i++ {
-		nextNode := head.next[i]
-
-		for nextNode != nil {
-			b = append(b, nextNode.Serialize()...)
-			nextNode = nextNode.next[i]
-		}
-		//byte for checking if it was last on that level
-		b = append(b, 1) // size 1 byte
-	}
-
-	return b
-}
-
-func (s *SkipList) Deserialize(file *os.File) error {
-	//max height
-	maxBytes := make([]byte, 8)
-	_, err := file.Read(maxBytes)
-	if err != nil {
-		return err
-	}
-	s.maxHeight = int(binary.BigEndian.Uint64(maxBytes))
-	//nodes
-	//headNode := &Node{
-	//	key:   "head",
-	//	value: nil,
-	//	next:  make([]*Node, s.maxHeight),
-	//}
-	for i := 0; i < s.maxHeight; i++ {
-		nextNode := &Node{
-			key:   "nil",
-			value: nil,
-			next:  make([]*Node, s.maxHeight),
-		}
-		err = nextNode.Deserialize(file)
-		if err != nil {
-			return err
-		}
-		//...
-	}
-
-	return nil
 }

@@ -1,8 +1,10 @@
 package memtable
 
+import "github.com/8ok1/nasp-projekat/internal/wal"
+
 type Memtable interface {
-	Put(entry Entry) bool
-	Get(key []byte, maxSeqNum uint64) Entry
+	Put(entry wal.Record) // Record se u memtable upisuje u obliku {key, value, ...}
+	Get(key []byte, maxSeqNum uint64) wal.Record
 	Delete(key []byte, seqNum uint64, timestamp int64) bool // novi seqNum i timestamp za operaciju logickog brisanja
 	Iterator(maxSeqNum uint64) Iterator
 	ByteSize()
@@ -10,10 +12,7 @@ type Memtable interface {
 }
 
 type Iterator interface {
-	Entry() Entry
+	Entry() wal.Record
 	Valid() bool // da li ej iterator trenutno na nekoj vrednosti tj. da li sme da se pozove Entry()
 	Next()
-}
-
-type Entry struct {
 }

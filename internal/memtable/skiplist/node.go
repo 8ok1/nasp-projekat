@@ -3,11 +3,12 @@ package main
 import (
 	"encoding/binary"
 	"os"
+
+	"github.com/8ok1/nasp-projekat/internal/wal"
 )
 
 type Node struct {
-	key   string
-	value []byte
+	entry wal.Record
 	next  []*Node
 }
 
@@ -16,15 +17,15 @@ type Node struct {
 func (node *Node) Serialize() []byte {
 	b := make([]byte, 0)
 	//key
-	keyBytes := []byte(node.key)
-	keyLen := len(node.key)
+	keyBytes := []byte(node.entry.Key)
+	keyLen := len(node.entry.Key)
 	keyLenBytes := make([]byte, 4)
 	binary.BigEndian.PutUint32(keyLenBytes, uint32(keyLen))
 	b = append(b, keyLenBytes...)
 	b = append(b, keyBytes...)
 	//value
-	valueBytes := node.value
-	valueLen := len(node.value)
+	valueBytes := node.entry.Value
+	valueLen := len(node.entry.Value)
 	valueLenBytes := make([]byte, valueLen)
 	binary.BigEndian.PutUint32(valueLenBytes, uint32(valueLen))
 	b = append(b, valueLenBytes...)
@@ -46,7 +47,7 @@ func (node *Node) Deserialize(file *os.File) error {
 	if err != nil {
 		return err
 	}
-	node.key = string(keyBytes)
+	node.entry.Key = []byte(string(keyBytes))
 	//value
 	valueLenBytes := make([]byte, 4)
 	_, err = file.Read(valueLenBytes)
@@ -59,7 +60,7 @@ func (node *Node) Deserialize(file *os.File) error {
 	if err != nil {
 		return err
 	}
-	node.value = valueBytes
+	node.entry.Key = valueBytes
 
 	return nil
 }

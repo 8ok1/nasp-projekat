@@ -1,4 +1,4 @@
-package main
+package wal
 
 import (
 	"encoding/binary"
@@ -25,6 +25,15 @@ type Record struct {
 func (r Record) IsTombstone() bool { return r.BitFlags&FlagTombstone != 0 }
 func (r Record) IsBlob() bool      { return r.BitFlags&FlagIsBlob != 0 }
 func (r Record) HasTTL() bool      { return r.BitFlags&FlagHasTTL != 0 }
+
+func (r Record) IsEmpty() bool {
+	return r.SeqNum == 0 &&
+		r.Timestamp == 0 &&
+		r.TTL == 0 &&
+		r.BitFlags == 0 &&
+		len(r.Key) == 0 &&
+		len(r.Value) == 0
+}
 
 func (r Record) Serialize() []byte {
 	keyLen := len(r.Key)

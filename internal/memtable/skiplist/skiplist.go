@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"math/rand"
 	"os"
+
+	"github.com/8ok1/nasp-projekat/internal/wal"
 )
 
 type SkipList struct {
@@ -13,9 +16,8 @@ type SkipList struct {
 
 func NewSkipList(maxHeight int) *SkipList {
 	headNode := &Node{
-		key:   "head",
-		value: nil,
-		next:  make([]*Node, maxHeight),
+		// entry dobija nulte vrednosti po defaultu
+		next: make([]*Node, maxHeight), // inicijalni nil pokazivaci
 	}
 	return &SkipList{
 		head:      headNode,
@@ -34,39 +36,52 @@ func (s *SkipList) roll() int {
 	return level
 }
 
-func (s *SkipList) Search(target string) bool {
-	founded := false
+func (s *SkipList) Get(key []byte, maxSeqNum uint64) wal.Record {
+	var records []wal.Record
+
 	currNode := s.head
 	currLevel := s.maxHeight - 1
 
-	for !founded {
+	for !(currLevel < 0) {
 		nextNode := currNode.next[currLevel]
 
-		if nextNode == nil || nextNode.key > target {
+		if nextNode == nil || bytes.Compare(nextNode.entry.Key, key) == 1 { // entry.Key > target
 			currLevel--
 			if currLevel < 0 {
 				break
 			}
-		} else if nextNode.key < target {
+		} else if bytes.Compare(nextNode.entry.Key, key) == -1 { // entry.Key < target
 			currNode = nextNode
-		} else {
-			founded = true
+		} else if bytes.Compare(nextNode.entry.Key, key) == 0 && nextNode.entry.SeqNum <= maxSeqNum {
+			records = append(records, nextNode.entry)
 		}
 
 	}
 
-	return founded
+	founded := len(records)
+	if founded > 0 {
+		maxSeq := records[0].SeqNum
+		latestRec := records[0]
+		for i := 1; i < founded; i++ {
+			if records[i].SeqNum > maxSeq {
+				maxSeq = records[i].SeqNum
+				latestRec = records[i]
+			}
+		}
+		return latestRec
+	}
+
+	return wal.Record{}
 }
 
-func (s *SkipList) Add(key string, value []byte) {
+func (s *SkipList) Put(entry wal.Record) {
 	randomNumber := s.roll()
 	if randomNumber == 0 {
 		randomNumber = 1
 	}
 
 	newNode := &Node{
-		key:   key,
-		value: value,
+		entry: entry,
 		next:  make([]*Node, randomNumber),
 	}
 
@@ -77,7 +92,7 @@ func (s *SkipList) Add(key string, value []byte) {
 		prevNode := headNode
 		currNode := headNode.next[i]
 		for loop {
-			if currNode == nil || currNode.key > key {
+			if currNode == nil || bytes.Compare(currNode.entry.Key, newNode.entry.Key) != -1 { // ako je sledeci veci ili jednak, dodajemo
 				newNode.next[i] = currNode
 				prevNode.next[i] = newNode
 
@@ -90,31 +105,17 @@ func (s *SkipList) Add(key string, value []byte) {
 	}
 }
 
-func (s *SkipList) Delete(target string) {
-	finished := false
-	currNode := s.head
-	currLevel := s.maxHeight - 1
-
-	for !finished {
-		nextNode := currNode.next[currLevel]
-
-		if nextNode == nil || nextNode.key > target {
-			currLevel--
-			if currLevel < 0 {
-				break
-			}
-		} else if nextNode.key < target {
-			currNode = nextNode
-		} else {
-			nextnextNode := nextNode.next[currLevel]
-			currNode.next[currLevel] = nextnextNode
-			currLevel--
-			if currLevel < 0 {
-				finished = true
-			}
-		}
-
+func (s *SkipList) Delete(key []byte, seqNum uint64, timestamp int64) bool {
+	latestRec := s.Get(key, seqNum-1)
+	if latestRec.IsEmpty() {
+		return false
 	}
+
+	deletedRec := wal.Record{SeqNum: seqNum, Timestamp: timestamp, TTL: latestRec.TTL,
+		BitFlags: wal.FlagTombstone, Key: latestRec.Key, Value: latestRec.Value}
+
+	s.Put(deletedRec)
+	return true
 }
 
 // -------------------------------------------------------------

@@ -1,0 +1,20 @@
+{
+  "block_size": 4096,
+  "block_cache_size": 1024,
+  "lru_cache_size": 1000,
+  "wal_segment_blocks": 16,
+  "memtable_type": "skiplist",
+  "memtable_max_size": 1000,
+  "memtable_count": 3,
+  "summary_sparsity": 5,
+  "lsm_max_levels": 4,
+  "compaction_strategy": "size_tiered",
+  "compaction_params": {
+    "min_tables": 4,
+    "base_size_bytes": 4194304,
+    "level_multiplier": 10
+  },
+  "blob_threshold": 1024,
+  "rate_limit_tokens": 100,
+  "rate_limit_interval": 1
+}
